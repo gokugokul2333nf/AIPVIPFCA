@@ -1,6 +1,6 @@
 # AI-Powered Virtual Interview Platform for Candidate Assessment
 
-**Live demo:** https://aipvipfca.vercel.app (Vercel; demo data resets when the server restarts)
+**Live demo:** https://aipvipfca.vercel.app (Vercel + Neon Postgres)
 
 A React single-page app on a Flask + SQLite JSON API that lets candidates attend timed, proctored text or video interviews,
 scores every answer with a rule-based NLP evaluator (clarity, content quality, confidence), gives
@@ -100,6 +100,15 @@ Admin console: `/admin` overview, `/admin/interviews` (filters, search, report +
 * Text mode: read question aloud, voice typing.
 * Video mode: animated AI interviewer that asks each question aloud, webcam preview, per-answer video
   recording (viewable by the candidate and admins), speech-to-text, hints, confidence slider.
+
+## Deploying on Vercel
+
+`index.py` exposes the Flask app and `vercel.json` routes every path to it; the built React app in
+`frontend/dist` is committed so no Node build step is needed. Vercel runs several server instances at once,
+so local SQLite files don't work there: connect a **Neon** Postgres database to the project (Vercel → Storage)
+and the app picks up `DATABASE_URL` automatically. With it set, all data, uploaded resumes/videos and the
+session secret live in Postgres, so every instance shares them. Run the tests against Postgres with
+`TEST_DATABASE_URL=postgresql://... pytest`. Vercel limits request bodies to 4.5 MB, which caps video answers.
 
 ## Resume analysis
 

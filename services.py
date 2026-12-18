@@ -210,8 +210,11 @@ def analyse_resume(path):
 
 def store_resume_analysis(user_id, filename):
     """Analyse the stored resume and save the result. Returns (analysis or None, error or None)."""
-    path = os.path.join(current_app.config["UPLOAD_FOLDER"], "resumes", filename)
+    import storage
+    path = storage.local_path("resumes", filename)
     try:
+        if path is None:
+            raise resume_parser.ResumeReadError("The resume file is missing — please upload it again.")
         info, error = analyse_resume(path), None
     except resume_parser.ResumeReadError as exc:
         info, error = {"error": str(exc)}, str(exc)

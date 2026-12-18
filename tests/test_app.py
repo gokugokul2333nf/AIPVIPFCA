@@ -17,6 +17,11 @@ from db import get_db  # noqa: E402
 
 @pytest.fixture
 def app(tmp_path):
+    if os.environ.get("TEST_DATABASE_URL"):  # fresh schema per test, like a new SQLite file
+        import psycopg
+        with psycopg.connect(os.environ["TEST_DATABASE_URL"], autocommit=True) as conn:
+            conn.execute("DROP SCHEMA public CASCADE")
+            conn.execute("CREATE SCHEMA public")
     app = create_app({
         "TESTING": True,
         "DATABASE": str(tmp_path / "test.sqlite3"),
@@ -24,6 +29,7 @@ def app(tmp_path):
         "SECRET_KEY": "test",
         "QUESTIONS_PER_INTERVIEW": 5,
         "OPENROUTER_API_KEY": "",  # never call the network from tests; the AI layer is mocked below
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", ""),  # set to run the suite on PostgreSQL
     })
     os.makedirs(tmp_path / "uploads" / "resumes", exist_ok=True)
     os.makedirs(tmp_path / "uploads" / "videos", exist_ok=True)

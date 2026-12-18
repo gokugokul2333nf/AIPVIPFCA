@@ -34,6 +34,8 @@ def create_app(test_config=None):
     app = Flask(__name__, instance_path=instance, static_folder=None)
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or _load_or_create_secret(instance),
+        # Shared PostgreSQL (e.g. Neon on Vercel); unset = local SQLite file
+        DATABASE_URL=os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "",
         DATABASE=os.path.join(app.instance_path, "interview.sqlite3"),
         UPLOAD_FOLDER=os.path.join(app.instance_path, "uploads"),
         MAX_CONTENT_LENGTH=60 * 1024 * 1024,  # video answers can be large
@@ -58,6 +60,8 @@ def create_app(test_config=None):
     db.init_app(app)
     with app.app_context():
         db.init_db()
+        if app.config["DATABASE_URL"] and not os.environ.get("SECRET_KEY"):
+            app.config["SECRET_KEY"] = db.shared_secret()  # same key on every serverless instance
 
     from api import bp as api_bp, files_bp
 

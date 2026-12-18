@@ -12,6 +12,7 @@ import re
 from flask import Blueprint, current_app, g, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import storage
 from db import get_db
 from seed_data import CATEGORIES, DIFFICULTIES
 from services import (DECISIONS, FEEDBACK_OPTIONS, candidate_stats, finalize_interview, get_interview,
@@ -197,7 +198,7 @@ def save_profile():
             errors["resume"] = "Resume must be a PDF, DOC, DOCX or TXT file."
         else:
             resume = f"user{uid}_resume{ext}"
-            file.save(os.path.join(current_app.config["UPLOAD_FOLDER"], "resumes", resume))
+            storage.save("resumes", resume, file)
     if errors:
         raise ApiError("Please fix the highlighted fields.", 422, errors)
     db = get_db()
@@ -285,7 +286,7 @@ def save_answer(interview_id):
     video = request.files.get("video")
     if video and video.filename:
         video_name = f"interview{interview_id}_q{qid}.webm"
-        video.save(os.path.join(current_app.config["UPLOAD_FOLDER"], "videos", video_name))
+        storage.save("videos", video_name, video)
     db.execute(
         "INSERT INTO answers (interview_id, question_id, answer_text, time_taken, self_confidence, video_path) "
         "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(interview_id, question_id) DO UPDATE SET "
@@ -392,7 +393,7 @@ def admin_dashboard():
             "WHERE status = 'completed' GROUP BY category ORDER BY n DESC")),
         trend=rows(db.execute(
             "SELECT * FROM (SELECT date(interview_date) AS day, ROUND(AVG(score), 1) AS avg, COUNT(*) AS n "
-            "FROM interviews WHERE status = 'completed' GROUP BY day ORDER BY day DESC LIMIT 14) ORDER BY day")),
+            "FROM interviews WHERE status = 'completed' GROUP BY day ORDER BY day DESC LIMIT 14) AS recent ORDER BY day")),
     )
 
 
@@ -407,7 +408,7 @@ def admin_users():
         "COUNT(i.interview_id) AS interviews, ROUND(AVG(i.score), 1) AS avg_score FROM users u "
         "LEFT JOIN candidate_profiles p ON p.user_id = u.user_id "
         "LEFT JOIN interviews i ON i.user_id = u.user_id AND i.status = 'completed' "
-        "WHERE u.role = 'candidate' GROUP BY u.user_id ORDER BY u.user_id DESC")))
+        "WHERE u.role = 'candidate' GROUP BY u.user_id, p.profile_id ORDER BY u.user_id DESC")))
 
 
 def _candidate(user_id):
@@ -428,19 +429,11 @@ def admin_user(user_id):
                        "SELECT * FROM interviews WHERE user_id = ? ORDER BY interview_id DESC", (user_id,))))
 
 
-def _unlink(path):
-    try:
-        os.remove(path)
-    except OSError:
-        pass
-
-
 def _remove_videos(interview_ids):
-    folder = os.path.join(current_app.config["UPLOAD_FOLDER"], "videos")
     for iid in interview_ids:
         for a in get_db().execute("SELECT video_path FROM answers WHERE interview_id = ? AND video_path IS NOT NULL",
-                                  (iid,)):
-            _unlink(os.path.join(folder, a["video_path"]))
+                                  (iid,)).fetchall():
+            storage.delete("videos", a["video_path"])
 
 
 @bp.post("/admin/users/<int:user_id>/resume/analyse")
@@ -465,7 +458,7 @@ def admin_delete_user(user_id):
                                                          (user_id,))])
     prof = profile_for(user_id)
     if prof["resume"]:
-        _unlink(os.path.join(current_app.config["UPLOAD_FOLDER"], "resumes", prof["resume"]))
+        storage.delete("resumes", prof["resume"])
     db.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
     db.commit()
     return jsonify(ok=True)
@@ -637,8 +630,10 @@ def resume_file(user_id):
     prof = get_db().execute("SELECT resume FROM candidate_profiles WHERE user_id = ?", (user_id,)).fetchone()
     if not prof or not prof["resume"]:
         return jsonify(error="No resume uploaded."), 404
-    return send_from_directory(os.path.join(current_app.config["UPLOAD_FOLDER"], "resumes"), prof["resume"],
-                               as_attachment=True)
+    path = storage.local_path("resumes", prof["resume"])
+    if path is None:
+        return jsonify(error="The resume file is missing."), 404
+    return send_from_directory(os.path.dirname(path), os.path.basename(path), as_attachment=True)
 
 
 @files_bp.get("/files/video/<int:answer_id>")
@@ -650,5 +645,7 @@ def answer_video(answer_id):
         return jsonify(error="Not found"), 404
     if g.user is None or (g.user["role"] != "admin" and g.user["user_id"] != row["user_id"]):
         return jsonify(error="Forbidden"), 403
-    return send_from_directory(os.path.join(current_app.config["UPLOAD_FOLDER"], "videos"), row["video_path"],
-                               mimetype="video/webm")
+    path = storage.local_path("videos", row["video_path"])
+    if path is None:
+        return jsonify(error="Not found"), 404
+    return send_from_directory(os.path.dirname(path), os.path.basename(path), mimetype="video/webm")
