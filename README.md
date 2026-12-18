@@ -1,5 +1,7 @@
 # AI-Powered Virtual Interview Platform for Candidate Assessment
 
+**Live demo:** https://aipvipfca.vercel.app (Vercel; demo data resets when the server restarts)
+
 A React single-page app on a Flask + SQLite JSON API that lets candidates attend timed, proctored text or video interviews,
 scores every answer with a rule-based NLP evaluator (clarity, content quality, confidence), gives
 personalised feedback, tracks progress over sessions, and gives admins a dashboard to review, select
