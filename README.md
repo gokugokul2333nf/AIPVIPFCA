@@ -106,7 +106,7 @@ Admin console: `/admin` overview, `/admin/interviews` (filters, search, report +
 `index.py` exposes the Flask app and `vercel.json` routes every path to it; the built React app in
 `frontend/dist` is committed so no Node build step is needed. Vercel runs several server instances at once,
 so local SQLite files don't work there: connect a **Neon** Postgres database to the project (Vercel → Storage)
-and the app picks up `DATABASE_URL` automatically. With it set, all data, uploaded resumes/videos and the
+and the app picks up `DATABASE_URL` (or the `NEON_`-prefixed variant) automatically. With it set, all data, uploaded resumes/videos and the
 session secret live in Postgres, so every instance shares them. Run the tests against Postgres with
 `TEST_DATABASE_URL=postgresql://... pytest`. Vercel limits request bodies to 4.5 MB, which caps video answers.
 

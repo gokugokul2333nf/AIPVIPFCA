@@ -35,7 +35,8 @@ def create_app(test_config=None):
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or _load_or_create_secret(instance),
         # Shared PostgreSQL (e.g. Neon on Vercel); unset = local SQLite file
-        DATABASE_URL=os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "",
+        DATABASE_URL=next((os.environ[k] for k in ("DATABASE_URL", "POSTGRES_URL", "NEON_DATABASE_URL",
+                                                   "NEON_POSTGRES_URL") if os.environ.get(k)), ""),
         DATABASE=os.path.join(app.instance_path, "interview.sqlite3"),
         UPLOAD_FOLDER=os.path.join(app.instance_path, "uploads"),
         MAX_CONTENT_LENGTH=60 * 1024 * 1024,  # video answers can be large
