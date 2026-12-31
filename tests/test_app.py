@@ -82,6 +82,43 @@ def admin_login(api, username="admin1", password="admin123"):
     return api.post("/api/auth/login", json={"username": username, "password": password, "role": "admin"})
 
 
+def make_app(tmp_path):
+    return create_app({"TESTING": True, "DATABASE": str(tmp_path / "admins.sqlite3"), "DATABASE_URL": "",
+                       "UPLOAD_FOLDER": str(tmp_path / "uploads"), "SECRET_KEY": "test"})
+
+
+def test_admin_passwords_from_environment(tmp_path, monkeypatch):
+    for n in (1, 2, 3):
+        monkeypatch.delenv(f"ADMIN{n}_PASSWORD", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+    old = new_api(make_app(tmp_path))
+    assert old.get("/api/session").get_json()["show_default_admins"] is True
+    assert admin_login(old).status_code == 200
+    assert old.get("/api/admin/dashboard").status_code == 200
+
+    monkeypatch.setenv("ADMIN1_PASSWORD", "chosen-by-owner")
+    changed = make_app(tmp_path)  # restart on the same database
+    api = new_api(changed)
+    assert api.get("/api/session").get_json()["show_default_admins"] is False
+    assert admin_login(api).status_code == 401
+    assert admin_login(api, password="chosen-by-owner").status_code == 200
+    assert api.get("/api/admin/dashboard").status_code == 200
+    assert old.get("/api/admin/dashboard").status_code == 401  # signed in with the old password
+    assert admin_login(new_api(changed), "admin2", "admin456").status_code == 200  # not set: unchanged
+
+    again = new_api(make_app(tmp_path))  # a restart keeps the new password and its sessions
+    assert admin_login(again, password="chosen-by-owner").status_code == 200
+    assert api.get("/api/admin/dashboard").status_code == 200
+
+
+def test_hosted_copy_hides_default_logins_and_uses_secure_cookie(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    app = make_app(tmp_path)
+    r = app.test_client().get("/api/session", base_url="https://example.test")
+    assert r.get_json()["show_default_admins"] is False
+    assert "Secure" in r.headers["Set-Cookie"]
+
+
 def start(api, category="Python Programming", difficulty="Easy", mode="text"):
     r = api.post("/api/interviews", json={"category": category, "difficulty": difficulty, "mode": mode})
     assert r.status_code == 201, r.get_json()

@@ -43,10 +43,12 @@ def create_app(test_config=None):
         QUESTIONS_PER_INTERVIEW=10,
         SECONDS_PER_QUESTION=120,
         MAX_WARNINGS=3,
-        SHOW_DEFAULT_ADMINS=True,
+        # The sign-in page lists the default admin logins only on a local copy that still uses them
+        SHOW_DEFAULT_ADMINS=not os.environ.get("VERCEL") and not db.admin_passwords_from_env(),
         CSRF_ENABLED=True,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL")),  # always HTTPS there; local runs use http
         # Resume AI review via OpenRouter (open-weights models); unset = local spaCy analysis only
         OPENROUTER_API_KEY=os.environ.get("OPENROUTER_API_KEY", ""),
         OPENROUTER_MODELS=[m.strip() for m in os.environ.get("OPENROUTER_MODELS", "").split(",") if m.strip()],
@@ -77,6 +79,8 @@ def create_app(test_config=None):
         uid = session.get("user_id")
         if uid is not None:
             g.user = db.get_db().execute("SELECT * FROM users WHERE user_id = ?", (uid,)).fetchone()
+            if g.user is not None and g.user["role"] == "admin" and session.get("pw") != db.password_stamp(g.user):
+                g.user = None  # the admin password was changed after this sign-in
             if g.user is None:
                 session.pop("user_id", None)
         if request.method not in ("GET", "HEAD", "OPTIONS") and app.config["CSRF_ENABLED"]:

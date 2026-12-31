@@ -13,7 +13,7 @@ from flask import Blueprint, current_app, g, jsonify, request, send_from_directo
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import storage
-from db import get_db
+from db import get_db, password_stamp
 from seed_data import CATEGORIES, DIFFICULTIES
 from services import (DECISIONS, FEEDBACK_OPTIONS, candidate_stats, finalize_interview, get_interview,
                       one, pick_questions, profile_for, public_user, report, rows, session_questions,
@@ -92,6 +92,7 @@ def _start_session(user):
     session.clear()
     session["user_id"] = user["user_id"]
     session["csrf_token"] = csrf
+    session["pw"] = password_stamp(user)
     g.user = user
 
 

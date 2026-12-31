@@ -57,7 +57,10 @@ speech-to-text (Web Speech API). Camera/mic only work on `localhost`/`127.0.0.1`
 | admin2 | admin456 | 2 | view, add/edit questions, select/reject candidates |
 | admin3 | admin789 | 1 (lowest) | view only |
 
-Change these passwords before deploying anywhere, and set `SHOW_DEFAULT_ADMINS=False` in `app.py`.
+These passwords are public. Before putting the app online, set your own in the environment (or `.env`):
+`ADMIN1_PASSWORD`, `ADMIN2_PASSWORD` and `ADMIN3_PASSWORD`. They are applied when the app starts, also to an
+existing database, and sign out anyone using the old password. An admin without a variable keeps its password.
+The sign-in page lists the default logins only on a local copy that still uses them.
 
 ## Tests
 
@@ -65,7 +68,7 @@ Change these passwords before deploying anywhere, and set `SHOW_DEFAULT_ADMINS=F
 pytest -q
 ```
 
-24 tests cover the testing chapters of the report: authentication, CSRF, candidate profile, interview
+26 tests cover the testing chapters of the report: authentication, CSRF, candidate profile, interview
 module (text and video), AI evaluation, feedback, performance tracking, admin priority levels, database
 operations, proctoring, resume parsing (PDF/DOCX/TXT, mocked AI review) and validation/error handling.
 
