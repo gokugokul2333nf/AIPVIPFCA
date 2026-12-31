@@ -6,13 +6,15 @@ one database.
 """
 import datetime as dt
 import decimal
+import hashlib
+import os
 import re
 import secrets
 import sqlite3
 
 import click
 from flask import current_app, g
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from seed_data import DEFAULT_ADMINS, QUESTIONS
 
@@ -280,6 +282,7 @@ def init_db():
         db.executescript(SCHEMA)
     migrate(db)
     seed(db)
+    apply_admin_passwords(db)
     db.commit()
 
 
@@ -310,6 +313,25 @@ def seed(db):
                 (q["text"], q["category"], q["difficulty"], ", ".join(q["keywords"]),
                  q["ideal"], q["hint"]),
             )
+
+
+def admin_passwords_from_env():
+    """New passwords for the default admins, from ADMIN1_PASSWORD, ADMIN2_PASSWORD and ADMIN3_PASSWORD."""
+    found = {a["username"]: os.environ.get(a["username"].upper() + "_PASSWORD") for a in DEFAULT_ADMINS}
+    return {username: password for username, password in found.items() if password}
+
+
+def apply_admin_passwords(db):
+    for username, password in admin_passwords_from_env().items():
+        admin = db.execute("SELECT * FROM users WHERE username = ? AND role = 'admin'", (username,)).fetchone()
+        if admin and not check_password_hash(admin["password"], password):
+            db.execute("UPDATE users SET password = ? WHERE user_id = ?",
+                       (generate_password_hash(password), admin["user_id"]))
+
+
+def password_stamp(user):
+    """Kept in the session so that changing a password ends the sign-ins made with the old one."""
+    return hashlib.sha256(user["password"].encode()).hexdigest()[:16]
 
 
 @click.command("init-db")
